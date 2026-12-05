@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Copy caption · SMT Studio</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  main { padding-top: 28px; }
+  textarea { width: 100%; min-height: 46vh; box-sizing: border-box; padding: 14px; border-radius: 12px; border: 1px solid #2a2f36;
+             background: #12161b; color: #e6e8eb; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; resize: vertical; }
+  button { width: 100%; margin-top: 14px; padding: 18px; border: 0; border-radius: 14px; background: #00ffd1; color: #0b0d10;
+           font: 700 20px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #part { color: #ffc233; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.png" alt=""><a href="./">SMT Studio</a></header>
+  <p id="part"></p>
+  <p id="msg" class="muted">Reading the caption…</p>
+  <textarea id="text" readonly hidden></textarea>
+  <button id="copy" hidden>Copy caption</button>
+  <p class="muted">The caption comes from the code you scanned and stays on this phone: it is never sent to this website.</p>
+</main>
+<script>
+// The caption travels in the part of the address after "#", which browsers never send to the server.
+// #t=<base64url text>  or  #z=<base64url deflate-raw text>, optional &n=1/2 for a caption split into parts.
+(async function () {
+  const msg = document.getElementById("msg"), box = document.getElementById("text"), btn = document.getElementById("copy");
+  const q = new URLSearchParams(location.hash.slice(1));
+  const raw = q.get("z") || q.get("t");
+  if (!raw) { msg.textContent = "Open this page by scanning a Caption QR code in SMT Studio."; return; }
+  try {
+    const b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64 + "===".slice((b64.length + 3) % 4));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    let text;
+    if (q.get("z")) {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      text = await new Response(stream).text();
+    } else {
+      text = new TextDecoder().decode(bytes);
+    }
+    const n = q.get("n");
+    if (n) document.getElementById("part").textContent = "Part " + n.replace("/", " of ") + ": paste the parts one after the other";
+    box.value = text;
+    box.hidden = false; btn.hidden = false;
+    msg.textContent = "Tap Copy caption, then paste it into the draft in TikTok.";
+  } catch (e) {
+    msg.textContent = "This phone's browser could not read the caption. Update the browser, or use Copy caption in SMT Studio.";
+    return;
+  }
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(box.value);
+    } catch (e) {  // older browsers: select the text and copy it the old way
+      box.focus(); box.select(); box.setSelectionRange(0, box.value.length);
+      document.execCommand("copy");
+    }
+    btn.textContent = "Copied: paste it in TikTok";
+  });
+})();
+</script>
+</body>
+</html>
